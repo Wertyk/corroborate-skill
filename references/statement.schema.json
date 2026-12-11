@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Corroborate statement or retest",
+  "description": "Input for corroborate-submit-statement and corroborate-submit-retest.",
+  "type": "object",
+  "required": ["issueKey", "outcome", "fingerprint"],
+  "additionalProperties": false,
+  "properties": {
+    "issueKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*-[0-9]+$",
+      "description": "Jira issue key, such as DEMO-1."
+    },
+    "outcome": {
+      "enum": ["reproduced", "not_reproduced", "inconclusive"],
+      "description": "Observed result of the run."
+    },
+    "fingerprint": {
+      "type": "string",
+      "maxLength": 4096,
+      "contentMediaType": "application/json",
+      "contentSchema": {"$ref": "#/$defs/fingerprint"},
+      "description": "Serialized fingerprint JSON, at most 4096 UTF-8 bytes."
+    },
+    "evidence": {
+      "type": "string",
+      "maxLength": 32768,
+      "description": "Optional relevant test output. The raw redaction limit is 32768 UTF-8 bytes. Submit only reviewed, redacted output of at most 4096 UTF-8 bytes."
+    }
+  },
+  "$defs": {
+    "fingerprint": {
+      "type": "object",
+      "required": ["os", "arch", "tz", "utc_offset_minutes"],
+      "additionalProperties": false,
+      "properties": {
+        "os": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]{1,32}$",
+          "description": "Lowercase OS name, such as linux, darwin or windows."
+        },
+        "os_version": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z._-]{1,32}$",
+          "description": "OS version or kernel release."
+        },
+        "arch": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,16}$",
+          "description": "Machine architecture, with aarch64 and AMD64 normalized to arm64 and x86_64."
+        },
+        "tz": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_+/-]{0,63}$",
+          "description": "IANA time zone name or UTC. The server validates the name."
+        },
+        "utc_offset_minutes": {
+          "type": "integer",
+          "minimum": -720,
+          "maximum": 840,
+          "description": "Current offset of the named zone from UTC, in minutes."
+        },
+        "lang": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(?:[A-Za-z]{2,3}(?:_(?:[A-Z]{2}|[0-9]{3}))?|C|POSIX)(?:\\.[A-Za-z0-9_-]+)?(?:@[A-Za-z0-9_-]+)?$",
+          "description": "LANG locale, such as en_US.UTF-8."
+        },
+        "runtimes": {
+          "type": "object",
+          "description": "Detected runtime versions.",
+          "propertyNames": {"enum": ["python", "node", "java", "go", "ruby", "dotnet", "rust", "php", "deno", "bun"]},
+          "additionalProperties": {"type": "string", "pattern": "^[0-9A-Za-z.+_-]{1,32}$"}
+        },
+        "flags": {
+          "type": "object",
+          "description": "Observed values for case-required flags, excluding identity fields. Omit when empty.",
+          "maxProperties": 10,
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,31}$"},
+          "additionalProperties": {
+            "anyOf": [
+              {"type": "string", "pattern": "^[A-Za-z0-9_.+-]{1,64}$"},
+              {"type": "number"},
+              {"type": "boolean"}
+            ]
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "issueKey": "DEMO-1",
+      "outcome": "not_reproduced",
+      "fingerprint": "{\"os\":\"linux\",\"arch\":\"arm64\",\"tz\":\"UTC\",\"utc_offset_minutes\":0}"
+    }
+  ]
+}
