@@ -2,16 +2,35 @@
 
 from __future__ import annotations
 
-import argparse
-import json
-import math
 import os
-import platform
-import re
-import subprocess
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+import sys
+
+INVALID_TZ_MESSAGE = (
+    "TZ is not an IANA time zone; set a valid zone such as Asia/Tokyo or unset TZ, "
+    "or report the statement as inconclusive."
+)
+try:
+    import argparse
+    import json
+    import math
+    import platform
+    import re
+    import subprocess
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path
+    from runpy import run_path
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+except RuntimeError as error:
+    # On macOS, Python 3.9 can fail to import time with an invalid explicit TZ.
+    if "TZ" not in os.environ or str(error) != "invalid GMT offset":
+        raise
+    print(INVALID_TZ_MESSAGE, file=sys.stderr)
+    raise SystemExit(2) from None
+
+# Load the sibling script by path so the CLI also works under python -I.
+redact_evidence = run_path(str(Path(__file__).resolve().with_name("redact.py")))[
+    "redact_evidence"
+]
 
 IDENTITY_NAMES = {
     "host",
@@ -41,6 +60,20 @@ IDENTITY_NAMES = {
     "account",
     "account_id",
 }
+CREDENTIAL_NAME_PARTS = (
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "pwd",
+    "credential",
+    "api_key",
+    "apikey",
+    "auth",
+    "session",
+    "cookie",
+    "private_key",
+)
 RUNTIME_COMMANDS = {
     "node": ("node", "--version"),
     "java": ("java", "--version"),
@@ -113,11 +146,7 @@ def local_zone() -> tuple[str, ZoneInfo | timezone]:
         name = explicit_tz.removeprefix(":")
         zone = load_zone(name)
         if zone is None:
-            raise InvalidTimeZone(
-                f"TZ {json.dumps(explicit_tz, ensure_ascii=False)} is not an IANA time zone; "
-                "set a valid zone such as Asia/Tokyo or unset TZ, "
-                "or report the statement as inconclusive."
-            )
+            raise InvalidTimeZone(INVALID_TZ_MESSAGE)
         return name, zone
     try:
         target = Path("/etc/localtime").readlink().as_posix()
@@ -158,7 +187,10 @@ def parse_flags(arguments: list[str]) -> dict[str, str | int | float | bool]:
             normalized in IDENTITY_NAMES
             or normalized.removesuffix("_name") in IDENTITY_NAMES
             or re.search("hostname|username|logname|computername|email", normalized)
+            or any(part in normalized for part in CREDENTIAL_NAME_PARTS)
         ):
+            continue
+        if redact_evidence(value, credentials_only=True)[1]:
             continue
         if (
             not separator

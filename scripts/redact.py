@@ -36,7 +36,7 @@ YAML_CREDENTIAL = re.compile(
     re.IGNORECASE,
 )
 IDENTITY = re.compile(
-    r"((?<![A-Za-z0-9_./-])(?:host[ \t_]*name|computer[ \t_]*name|machine[ \t_]*name|"
+    r"((?<![A-Za-z0-9_./-])(?:host(?:[ \t_]*name)?|computer[ \t_]*name|machine[ \t_]*name|"
     rf"""nodename|user(?:[ \t_]*name)?|login|logname|whoami)["']?[ \t]*[=:][ \t]*)({CREDENTIAL_VALUE})""",
     re.IGNORECASE,
 )
@@ -111,7 +111,9 @@ def redact_yaml_credentials(evidence, replacement):
     return "".join(output)
 
 
-def redact_evidence(text: str) -> tuple[str, int, bool]:
+def redact_evidence(
+    text: str, *, credentials_only: bool = False
+) -> tuple[str, int, bool]:
     evidence = utf8_prefix(text, RAW_LIMIT)
     raw_truncated = evidence != text
     redactions = 0
@@ -141,14 +143,19 @@ def redact_evidence(text: str) -> tuple[str, int, bool]:
         lambda m: replacement(m[1] + "[REDACTED:BASIC]"), evidence
     )
     evidence = CREDENTIAL.sub(lambda m: redact_value(m, CREDENTIAL_MARKER), evidence)
-    evidence = IDENTITY.sub(lambda m: redact_value(m, "[REDACTED:IDENTITY]"), evidence)
+    if not credentials_only:
+        evidence = IDENTITY.sub(
+            lambda m: redact_value(m, "[REDACTED:IDENTITY]"), evidence
+        )
     evidence = URL_CREDENTIALS.sub(redact_url, evidence)
-    for pattern in (WINDOWS_HOME, UNIX_HOME):
-        evidence = pattern.sub(lambda m: replacement(m[1] + "[USER]"), evidence)
+    if not credentials_only:
+        for pattern in (WINDOWS_HOME, UNIX_HOME):
+            evidence = pattern.sub(lambda m: replacement(m[1] + "[USER]"), evidence)
     for pattern, kind in PROVIDER_TOKENS:
         marker = f"[REDACTED:{kind}]"
         evidence = pattern.sub(lambda _, marker=marker: replacement(marker), evidence)
-    evidence = EMAIL.sub(lambda _: replacement("[EMAIL]"), evidence)
+    if not credentials_only:
+        evidence = EMAIL.sub(lambda _: replacement("[EMAIL]"), evidence)
 
     truncated = raw_truncated or len(evidence.encode("utf-8")) > EVIDENCE_LIMIT
     if truncated:
