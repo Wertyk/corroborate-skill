@@ -31,4 +31,10 @@ Ask your agent to use `corroborate-witness` for a Jira issue key. Review the
 commands and environment before the test runs. The agent reviews its
 fingerprint and redacted evidence before submitting them.
 
+## Corroborate for Jira
+
+See the [judge guide](docs/judges.md), [architecture](docs/architecture.md),
+and [privacy policy](PRIVACY.md). The `docs/` directory is for people. The
+agent needs `SKILL.md`, `scripts/`, and `references/`.
+
 Released under the [Apache License 2.0](LICENSE).

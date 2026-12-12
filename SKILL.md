@@ -81,6 +81,9 @@ the connected Corroborate server for the intended environment.
 3. Run the approved test with the time limit. Use `reproduced` if the test
    demonstrates the reported failure, `not_reproduced` if the test exercised the
    reported behavior and the failure was absent, and `inconclusive` otherwise.
+   Run the test, `fingerprint.py`, and `redact.py` in the same shell session.
+   Use the shell tool for all three commands. REPL tools such as `node_repl`
+   and other tools may run with a different `TZ` or environment.
 4. Collect the fingerprint with Python 3.9+ from the same directory and with the
    same interpreter and settings as the test. In particular, reuse its `TZ`
    override. Supply only non-sensitive test settings whose names occur in
@@ -88,6 +91,8 @@ the connected Corroborate server for the intended environment.
    credentials, or paths. Use `--runtime` for relevant installed runtimes only,
    since each option runs a version command from the current environment.
    Use `--pretty` only for local inspection.
+   Codex runs shell commands with `LANG=C.UTF-8` even when your terminal uses a
+   different locale. The fingerprint reports the `lang` that the test saw.
 
    ```sh
    TZ=Asia/Tokyo python3 /path/to/corroborate-witness/scripts/fingerprint.py --flag workers=4
@@ -107,7 +112,8 @@ the connected Corroborate server for the intended environment.
    ```
 6. Call `corroborate-submit-statement(issueKey, outcome, fingerprint, evidence)`.
    Pass the compact fingerprint output as a JSON **string**
-   and the optional reviewed evidence as text. Use
+   and the optional reviewed evidence as text. Limit evidence to 32768 UTF-8
+   bytes before server redaction. Use
    [the statement schema](references/statement.schema.json) for the payload.
    If a usable fingerprint cannot be collected, report `inconclusive` to the
    user and explain why the statement could not be submitted.
@@ -122,6 +128,10 @@ revision, repeat the approval, test, fingerprint, and redaction steps. Use the
 same test, settings, and environment as the original run where possible.
 Report any differences and keep the fingerprint faithful to the current run,
 since the server matches retests to initial environments by fingerprint.
+Submit the retest from the Jira account that gave the initial statement for
+that environment. A passing retest from another account counts toward closing
+only if that account can edit the issue; the response reports
+`countsTowardClosure` and explains when it is false.
 
 Submit the same payload with
 `corroborate-submit-retest(issueKey, outcome, fingerprint, evidence)`. Read the
@@ -156,6 +166,7 @@ the analysis of the available retests. Use `retestProgress.closed` or
 | `wrong_phase` | Read the case again. Initial statements are for `open` or `verdict`, and retests are for `fixed`. |
 | `conflict` | Read the case again. Retry the write once if the phase and retest cycle still match and the write is still needed. |
 | `case_full` | Replace your statement for the same environment, round, and cycle if you have one. Otherwise report that the case is full. |
+| `author_limit` | Your account already has 10 statements in this round. Resubmit one of your environments to replace it instead of adding a new one. |
 
 ## Example exchange
 

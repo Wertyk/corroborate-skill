@@ -15,15 +15,16 @@ PRIVATE_KEY = re.compile(
     r"-----BEGIN ([A-Z0-9 ]{0,32}PRIVATE KEY)-----[\s\S]*?(?:-----END \1-----|\Z)"
 )
 CREDENTIAL_NAME = (
-    r"(?=[A-Za-z0-9])(?:[A-Za-z0-9]|[_.-](?=[A-Za-z0-9]))*(?<![A-Za-z0-9])"
+    r"(?=[A-Za-z0-9])(?:[A-Za-z0-9]|[_.-](?=[A-Za-z0-9]))*"
     r"(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]key|secret_key|"
     r"client_secret|private_key|auth_token|credentials)"
 )
 ASSIGNMENT = rf"""(?:--)?{CREDENTIAL_NAME}["']?[ \t]*[=:][ \t]*"""
 CLI_ARGUMENT = r"--(?:password|token|api-key|secret)[ \t]+(?![ \t=]|--)"
+DOUBLE_QUOTED = r""""(?:\\[^\r\n]|[^"\\\r\n])*(?:"|\\?(?=[\r\n\u2028\u2029]|\Z))"""
+SINGLE_QUOTED = r"""'(?:\\[^\r\n]|[^'\\\r\n])*(?:'|\\?(?=[\r\n\u2028\u2029]|\Z))"""
 CREDENTIAL_VALUE = (
-    r"""\[REDACTED:[A-Z_]+\]|"(?:\\[^\r\n]|[^"\\\r\n])*(?:"|\\?(?=[\r\n\u2028\u2029]|\Z))|"""
-    r"""'(?:\\[^\r\n]|[^'\\\r\n])*(?:'|\\?(?=[\r\n\u2028\u2029]|\Z))|"""
+    rf"\[REDACTED:[A-Z_]+\]|{DOUBLE_QUOTED}|{SINGLE_QUOTED}|"
     r"""(?:Bearer[ \t]+)?(?![\[{][ \t]*["'{\[])[^\s,;}\]]+"""
 )
 CREDENTIAL = re.compile(
@@ -41,9 +42,28 @@ IDENTITY = re.compile(
     re.IGNORECASE,
 )
 REDACTED_VALUE = re.compile(r"\[REDACTED:[A-Z_]+\]")
-BASIC_AUTHORIZATION = re.compile(
-    r"""(\bAuthorization["']?[ \t]*:[ \t]*["']?Basic[ \t]+)[A-Za-z0-9+/]+={0,2}""",
+HTTP_HEADER = re.compile(
+    r"((?<![A-Za-z0-9_.-])(?:(?:Proxy-)?Authorization|(?:Set-)?Cookie))"
+    rf"""(?:(["'][ \t]*:[ \t]*)({DOUBLE_QUOTED}|{SINGLE_QUOTED})|"""
+    r"""(["']?[ \t]*:[ \t]*)([^ \t\r\n][^\r\n]*))""",
     re.ASCII | re.IGNORECASE,
+)
+AUTHORIZATION_SCHEME = re.compile(r"^([!#$%&'*+.^_\x60|~0-9A-Za-z-]+)[ \t]+(?=[^ \t])")
+AZURE_CREDENTIAL = re.compile(
+    r"((?<![A-Za-z0-9_.-])(?:AccountKey|SharedAccessSignature)[ \t]*=[ \t]*)"
+    r"([^; \t\r\n][^;\r\n]*)",
+    re.ASCII | re.IGNORECASE,
+)
+# Scan shell words without splitting quoted arguments or stepping past a separator.
+SHELL_WORD = re.compile(
+    rf"""(?:\\[^\r\n]?|{DOUBLE_QUOTED}|'[^'\r\n]*(?:'|(?=[\r\n\u2028\u2029]|\Z))|"""
+    r"""[^ \t\r\n"'\\;&|<>\x60])+"""
+)
+SHELL_COMMAND = re.compile(
+    r"((?:(?:^|(?<=[\r\u2028\u2029]))(?:\++[ \t])?|[;&|\x60]|[:$>][ \t]+)[ \t]*"
+    r"(?:sudo[ \t]+)?(?:[A-Za-z0-9_./-]+/)?)(mysql|mariadb|curl)"
+    rf"((?:[ \t]+(?!#){SHELL_WORD.pattern})+)",
+    re.MULTILINE,
 )
 URL_CREDENTIALS = re.compile(
     r"""(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*://)[^:@/?#\s"'<>]+:[^@/?#\s"'<>]*(@|\Z)"""
@@ -66,6 +86,7 @@ PROVIDER_TOKENS = (
         "BEARER",
     ),
     (re.compile(r"\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+", re.ASCII), "GITHUB"),
+    (re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}", re.ASCII), "GITLAB"),
     (re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])", re.ASCII), "AWS"),
     (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]+", re.ASCII), "SLACK"),
     (re.compile(r"\bsk-ant-[A-Za-z0-9_-]+", re.ASCII), "ANTHROPIC"),
@@ -123,11 +144,68 @@ def redact_evidence(
         redactions += 1
         return value
 
-    def redact_value(match, marker):
-        label, value = match.groups()
-        return (
-            match[0] if REDACTED_VALUE.fullmatch(value) else replacement(label + marker)
+    def redact_value(label, value, marker):
+        return label + (
+            value if REDACTED_VALUE.fullmatch(value) else replacement(marker)
         )
+
+    def redact_header_value(value, is_authorization):
+        if REDACTED_VALUE.fullmatch(value):
+            return value
+        scheme = AUTHORIZATION_SCHEME.match(value) if is_authorization else None
+        if not scheme:
+            return replacement(CREDENTIAL_MARKER)
+        if REDACTED_VALUE.fullmatch(value[scheme.end() :]):
+            return value
+        kind = scheme[1].lower()
+        if kind == "bearer":
+            return replacement("[REDACTED:BEARER]")
+        marker = "[REDACTED:BASIC]" if kind == "basic" else CREDENTIAL_MARKER
+        return replacement(scheme[0] + marker)
+
+    def redact_header(match):
+        name, quoted_separator, quoted, plain_separator, plain = match.groups()
+        is_authorization = name.lower().endswith("authorization")
+        label = name + (quoted_separator if quoted else plain_separator)
+        delimited = quoted or (
+            plain if is_authorization and plain.startswith(('"', "'")) else None
+        )
+        if not delimited:
+            return label + redact_header_value(plain, is_authorization)
+        quote = delimited[0]
+        closed = len(delimited) > 1 and delimited.endswith(quote)
+        value = delimited[1:-1] if closed else delimited[1:]
+        return (
+            label
+            + quote
+            + redact_header_value(value, is_authorization)
+            + (quote if closed else "")
+        )
+
+    def redact_command(match):
+        prefix, name, args = match.groups()
+        options = True
+        expects_user = False
+
+        def redact_word(word_match):
+            nonlocal options, expects_user
+            word = word_match[0]
+            if not options:
+                return word
+            if expects_user:
+                expects_user = False
+                return (
+                    redact_value("", word, CREDENTIAL_MARKER) if ":" in word else word
+                )
+            if word == "--":
+                options = False
+            if name == "curl":
+                expects_user = word in ("-u", "--user")
+            elif word.startswith("-p") and len(word) > 2:
+                return redact_value("-p", word[2:], CREDENTIAL_MARKER)
+            return word
+
+        return prefix + name + SHELL_WORD.sub(redact_word, args)
 
     def redact_url(match):
         scheme, terminator = match.groups()
@@ -139,13 +217,17 @@ def redact_evidence(
     evidence = PRIVATE_KEY.sub(
         lambda _: replacement("[REDACTED:PRIVATE_KEY]"), evidence
     )
-    evidence = BASIC_AUTHORIZATION.sub(
-        lambda m: replacement(m[1] + "[REDACTED:BASIC]"), evidence
+    evidence = HTTP_HEADER.sub(redact_header, evidence)
+    evidence = SHELL_COMMAND.sub(redact_command, evidence)
+    evidence = AZURE_CREDENTIAL.sub(
+        lambda m: redact_value(*m.groups(), CREDENTIAL_MARKER), evidence
     )
-    evidence = CREDENTIAL.sub(lambda m: redact_value(m, CREDENTIAL_MARKER), evidence)
+    evidence = CREDENTIAL.sub(
+        lambda m: redact_value(*m.groups(), CREDENTIAL_MARKER), evidence
+    )
     if not credentials_only:
         evidence = IDENTITY.sub(
-            lambda m: redact_value(m, "[REDACTED:IDENTITY]"), evidence
+            lambda m: redact_value(*m.groups(), "[REDACTED:IDENTITY]"), evidence
         )
     evidence = URL_CREDENTIALS.sub(redact_url, evidence)
     if not credentials_only:
