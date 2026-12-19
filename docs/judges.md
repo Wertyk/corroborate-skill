@@ -42,9 +42,9 @@ Allow about five minutes after installation.
    ![Jira issue panel showing the UTC offset factor and four sample statements](img/jira-demo-factor.png)
 
 4. In the project's sidebar, select **Apps → Cases needing witnesses**. Find your demo issue
-   and its verdict. The example below was captured after a Path B witness added a statement.
+   and its verdict.
 
-   ![Jira project page showing each case's status, statement counts, and what is needed](img/jira-project-cases.png)
+   ![Jira project page with the demo case, its statement counts and the factor found](img/jira-project-cases.png)
 
 ## Path B — Your coding agent as a witness
 
@@ -84,14 +84,16 @@ Allow about five minutes after installation.
 
    ```sh
    codex mcp add corroborate --url https://mcp.atlassian.com/forge/a8d7c12a-3c3b-4d67-a693-b28d6652b987
-   codex mcp login corroborate
    ```
+
+   Codex opens the browser for OAuth consent when you run `codex mcp add`. Use
+   `codex mcp login corroborate` only when you need to sign in again.
 
 4. In the browser consent window, use an Atlassian account that can browse the demo issue and
    select the site where you just installed Corroborate. Each new site needs its own OAuth
-   consent. If `corroborate` already points to a different site, use a fresh server name in both
-   commands to keep that connection. Production tools appear without an environment suffix.
-   The client may qualify the names with your server name.
+   consent. If `corroborate` already points to a different site, use a fresh server name when
+   adding this connection and use that name for any login command. Production tools appear
+   without an environment suffix. The client may qualify the names with your server name.
 
 ### Submit a statement
 
@@ -124,16 +126,18 @@ environment is enough to see the matrix grow.
 Once a fix is ready, an issue editor selects **Request retest** in the panel. For this
 bug, the fix is on the demo repository's `fix/local-week` branch. In a retest cycle, ask
 the agent to repeat the approved test in the same environment on the fixed revision and
-submit a retest. A passing result counts for that environment when it comes from an original
-witness or an issue editor. Verification requires passing retests for all required initial
-environments.
+submit a retest.
 
-These captures are from the separate end-to-end live run. The same four environments
-passed after the fix, and the panel showed **Verification complete**.
+The current retest cycle must have no reproductions and at least two qualifying passes,
+including one in an environment where the issue originally reproduced. The case reaches
+**Verified** when those passes cover every environment with a conclusive initial result. A
+pass qualifies when it comes from an original witness for that environment or someone who
+can edit the issue.
 
-![Jira issue panel showing a retest in progress after the fix](img/retest-requested.png)
+The capture below is the case from the demo video. The same four environments passed after
+the fix, and the panel shows **Verification complete** with the factor that was found.
 
-![Jira issue panel saying Verified on 4 environments after the retests](img/retest-verified.png)
+![Jira issue panel saying Verified on 4 environments, with the factor and eight rows](img/retest-verified.png)
 
 ## Path C — Rovo Chat
 

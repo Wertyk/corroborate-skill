@@ -73,7 +73,7 @@
       <text x="873" y="792" font-size="22">Case, statement</text>
 
       <rect x="1083" y="681" width="216" height="137" rx="13" fill="#edf3fb"/>
-      <text x="1100" y="723" font-size="22" font-weight="700">Jira issue property</text>
+      <text x="1100" y="723" font-size="22" font-weight="700">Issue property</text>
       <text x="1100" y="760" font-size="22">Case summary</text>
       <text x="1100" y="792" font-size="22">JQL aliases</text>
 
