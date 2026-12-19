@@ -26,14 +26,16 @@ to add a statement from your machine, or for Path C to ask Corroborate Clerk abo
 
 Allow about five minutes after installation.
 
-1. In Jira settings, open **Apps**, then **Corroborate**.
+1. In Jira settings, open **Marketplace apps**, then select **Corroborate** under **Apps** in the
+   sidebar.
 2. Under **Load demo data**, select a **Jira project** and click **Load demo data**. In the
    **Demo issue created** or **Demo issue ready** message, open the linked issue. Use the issue
    key from your site in the rest of this guide.
 
    ![Corroborate admin page with a project selected and the demo issue ready](img/jira-demo-admin.png)
 
-3. On the issue, select **View app actions → Corroborate**. Read the **Reproduction brief**,
+3. On the issue, select **View app actions → Corroborate**. In a Jira Service Management project,
+   select the Corroborate icon under the issue title instead. Read the **Reproduction brief**,
    **Environment matrix**, and **Timeline**. A freshly seeded case shows four sample statements
    and **Factor found**, with “Reproduces only when UTC offset ≥ +02:00 (2/2 vs 0/2).”
    The panel labels all four rows **you** when viewed by the admin who loaded the demo data,
